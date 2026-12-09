@@ -24,11 +24,19 @@ def _groups(members):
     return packets
 
 
-def prepare(cases, labels):
+def prepare(cases, labels, joint_orders=None, joint_assignment=None):
+    joint_orders = joint_orders or []
+    joint_assignment = joint_assignment or {}
+    joint_member_ids = set(joint_assignment)
+    rows_by_id = {row["case_id"]: row for row in cases}
+
     groups = defaultdict(list)
     singles, packets, items = [], [], []
     for row, label in zip(cases, labels):
         if row["cohort"] != "candidate":
+            continue
+        if row["case_id"] in joint_member_ids:
+            # 交界跨片区联巡成员统一在下面的联巡单分支出项，避免重复派班。
             continue
         if label < 0:
             singles.append((row, "无相邻密度簇"))
@@ -55,6 +63,31 @@ def prepare(cases, labels):
                     "depart_minute": plan["departed"], "return_minute": plan["returned"],
                     "walk_meters": plan["meters"],
                 })
+    for order in joint_orders:
+        # 联巡单本身就是一张完整 packet（含路由字段与主办/协办/执行信息）。
+        packets.append(order)
+        for case_id in order["member_case_ids"]:
+            joint_order, visit_order, arrival = joint_assignment[case_id]
+            row = rows_by_id[case_id]
+            items.append({
+                "case_id": case_id, "district": row["district"], "asset_kind": row["asset_kind"],
+                "x_m": row["x_m"], "y_m": row["y_m"],
+                "action": "签发交界联巡", "packet": order["packet"],
+                "visit_order": visit_order, "arrival_minute": arrival,
+                "reason": "地处片区交界、相距近且可查时段重合，逐点到达可行，编入同一张跨片区联巡单",
+                "depart_minute": order["depart_minute"], "return_minute": order["return_minute"],
+                "walk_meters": order["walk_meters"],
+                # 两个片区都能据此查到这趟由谁执行、对方如何协办
+                "joint_order": order["packet"], "is_joint": True,
+                "order_type": order["order_type"],
+                "host_district": order["host_district"],
+                "assist_district": order["assist_district"],
+                "executor": order["executor"],
+                "executor_team_id": order["executor_team_id"],
+                "assist_team": order["assist_team"],
+                "assist_team_id": order["assist_team_id"],
+                "assist_mode": order["assist_mode"],
+            })
     for row, reason in singles:
         solo = route([row])
         items.append({
@@ -67,4 +100,4 @@ def prepare(cases, labels):
             "walk_meters": solo["meters"] if solo else None,
             "reason": reason if solo else "按步速和查验耗时来不及在窗口内完成",
         })
-    return sorted(items, key=lambda r: r["case_id"]), packets
+    return sorted(items, key=lambda r: r["case_id"]), packets, joint_orders

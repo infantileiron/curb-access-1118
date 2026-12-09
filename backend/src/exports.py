@@ -13,13 +13,15 @@ def spreadsheet_value(value):
     return value
 
 
-def as_csv(rows, filename):
-    keys = ["case_id", "action"]
-    keys.extend(sorted({key for row in rows for key in row} - set(keys)))
+def as_csv(rows, filename, keys=None):
+    if keys is None:
+        keys = ["case_id", "action"]
+        keys.extend(sorted({key for row in rows for key in row} - set(keys)))
     stream = io.StringIO(newline="")
-    writer = csv.DictWriter(stream, fieldnames=keys)
+    writer = csv.DictWriter(stream, fieldnames=keys, extrasaction="ignore")
     writer.writeheader()
     for row in rows:
-        writer.writerow({key: spreadsheet_value(value) for key, value in row.items()})
+        writer.writerow({key: spreadsheet_value(value) for key, value in row.items()
+                         if key in keys})
     return Response(stream.getvalue().encode("utf-8-sig"), media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})

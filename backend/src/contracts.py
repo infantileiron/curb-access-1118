@@ -19,3 +19,8 @@ class ReviewInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     decision: Literal["approved", "returned"]
     note: str = Field(min_length=3, max_length=500)
+
+
+class SignOutInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    note: str = Field(default="联巡清单签出给两个巡检小组", min_length=1, max_length=500)
